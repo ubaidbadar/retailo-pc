@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+uploads
+*.log
+*.tsbuildinfo
+.DS_Store
+src-tauri/target
+src-tauri/gen/schemas
+src-tauri/target.conf.json
+src-tauri/capabilities/native-printing.json

@@ -1,0 +1,11 @@
+{
+  "name": "retailo-pc",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "ui": "node scripts/build-ui.mjs",
+    "build": "node scripts/build-ui.mjs && node scripts/build-app.mjs",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
+  }
+}
