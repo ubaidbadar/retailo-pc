@@ -1,0 +1,30 @@
+name: tmp-apply-patch
+on:
+  push:
+    branches: [windows-patches]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: windows-patches
+          fetch-depth: 0
+      - name: Apply patches
+        run: |
+          if [ ! -f retailo-windows__1.zip ]; then echo no-zip-yet; exit 0; fi
+          unzip -o retailo-windows__1.zip retailo-pc.patch -d /tmp/patches
+          grep -E '^Subject:' /tmp/patches/retailo-pc.patch || true
+          git config user.name github-actions
+          git config user.email actions@github.com
+          mkdir -p /tmp/ms
+          git mailsplit -o/tmp/ms /tmp/patches/retailo-pc.patch
+          for p in /tmp/ms/*; do echo "== $p"; grep -E '^Subject:' "$p" || true; git apply --check "$p"; git apply --index "$p"; done
+          if [ -f .github/workflows/windows.yml ]; then mv .github/workflows/windows.yml windows-workflow.yml.txt; git add -A; fi
+          rm retailo-windows__1.zip .github/workflows/tmp-apply-patch.yml
+          git add -A
+          git status --short
+          git commit -m "New sale, products, colours and category filters"
+          git push origin HEAD:windows-patches
