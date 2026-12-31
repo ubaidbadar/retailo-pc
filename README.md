@@ -1,6 +1,6 @@
 # Retailo PC
 
-The Windows app for one store's counter, stock, purchases, khata and cash book, made from Restora. It is the same app as [retailo-web](https://github.com/ubaidbadar/retailo-web) inside a Windows window, printing straight to Windows printers. Phones and other computers can print on it too, while the app is open there.
+The Windows app for a store's counter, stock, purchases, khata and cash book, made from Restora. It is the same app as [retailo-web](https://github.com/ubaidbadar/retailo-web) inside a Windows window, printing straight to Windows printers. Phones and other computers can print on it too, while the app is open there.
 
 The server is [retailo-backend](https://github.com/ubaidbadar/retailo-backend).
 

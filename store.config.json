@@ -1,4 +1,4 @@
 {
-  "server": "https://store.example.com",
-  "name": "Store Manager"
+  "server": "https://api.retailo.restora.live",
+  "name": "Retailo"
 }

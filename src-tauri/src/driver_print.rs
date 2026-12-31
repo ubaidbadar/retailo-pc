@@ -189,13 +189,30 @@ fn required_form_length(length: i16, gap_mm: f64, limits: Option<(i16, i16)>) ->
     Ok(requested as i16)
 }
 
+/// A receipt shorter than the roll is wide makes a form that is wider than tall. Some drivers turn such a form to landscape
+/// or refuse it. This is the length to ask for then: just over the width, with the rest of it blank below the receipt.
+#[cfg(any(windows, test))]
+fn upright_length(width: i16, length: i16) -> Option<i16> {
+    (length <= width).then(|| width.saturating_add(10))
+}
+
+// Exactly the receipt's length first. Only a driver that does not take a short form gets the longer, upright one.
+#[cfg(windows)]
+fn thermal_dc(printer: &str, length: i16) -> Result<windows::Win32::Graphics::Gdi::HDC, String> {
+    let geometry = printer_geometry(printer).ok_or("Cannot read thermal printer settings")?;
+    exact_thermal_dc(printer, length, &geometry).or_else(|error| {
+        let width = (geometry.paper_width_mm * 10.0).round() as i16;
+        let upright = upright_length(width, length).ok_or_else(|| error.clone())?;
+        exact_thermal_dc(printer, upright, &geometry).map_err(|_| error)
+    })
+}
+
 // Use the same validated portrait form for layout and final output. This
 // measurement creates a DC only. No spool job exists before StartDocW.
 #[cfg(windows)]
-fn thermal_dc(printer: &str, length: i16) -> Result<windows::Win32::Graphics::Gdi::HDC, String> {
+fn exact_thermal_dc(printer: &str, length: i16, geometry: &PrinterGeometry) -> Result<windows::Win32::Graphics::Gdi::HDC, String> {
     use windows::Win32::Graphics::Gdi::*;
     use windows::core::HSTRING;
-    let geometry = printer_geometry(printer).ok_or("Cannot read thermal printer settings")?;
     if !(30.0..=100.0).contains(&geometry.paper_width_mm) {
         return Err("Windows paper settings changed. Check the selected roll".into());
     }
@@ -851,6 +868,13 @@ mod receipt_artwork_tests {
         assert_eq!(required_form_length(1200, 2.0, Some((400, 3000))).unwrap(), 1220);
         assert!(required_form_length(2990, 2.0, Some((400, 3000))).is_err());
         assert!(required_form_length(1200, f64::NAN, None).is_err());
+    }
+    #[test]
+    fn a_refused_short_receipt_gets_an_upright_form() {
+        assert_eq!(upright_length(800, 744), Some(810));
+        assert_eq!(upright_length(800, 800), Some(810));
+        assert_eq!(upright_length(580, 774), None);
+        assert_eq!(upright_length(800, 1200), None);
     }
     #[cfg(windows)]
     #[test]
