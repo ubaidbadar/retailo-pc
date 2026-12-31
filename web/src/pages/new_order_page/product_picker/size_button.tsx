@@ -1,0 +1,52 @@
+import UNITS from '@shared/units';
+import type MenuItem from '../../../types/menu_item';
+import type MenuSize from '../../../types/menu_size';
+import type { Colour } from '../../../utils/colours';
+import colourShade from '../../../utils/colour_shade';
+import formatQty from '../../../utils/format_qty';
+import formatRate from '../../../utils/format_rate';
+import packParts from '../../../utils/pack_parts';
+
+interface SizeButtonProps {
+  product: MenuItem;
+  colour?: Colour;
+  size: MenuSize;
+  /** What the card is called, for those who hear the button without seeing the card. */
+  title: string;
+  /** How many of it are on the bill. */
+  qty?: number;
+  /** The one picked out of several. Left out where a tap adds it. */
+  picked?: boolean;
+  onClick: () => void;
+}
+
+export const sizeButtonClasses = 'relative flex min-h-16 w-full min-w-0 cursor-pointer flex-col justify-center rounded-control border px-2 py-1.5 text-start transition-colors border-border bg-sunken hover:bg-hover';
+
+/** One size of a product: its price and what is left after this bill. */
+export default function SizeButton({ product, colour, size, title, qty = 0, picked, onClick }: SizeButtonProps) {
+  const name = (colour ? size.pack : size.name) || (UNITS.find((unit) => unit.value === product.unit)?.label ?? 'Piece');
+  const label = packParts(name);
+  const left = size.stock - qty;
+  const chosen = picked || qty > 0;
+  const shade = chosen && colour ? colourShade(colour.name) : undefined;
+  /** Red only for what is watched: a shop that has not counted yet is not out of everything. */
+  const leftColor = shade ? '' : left > 0 || !size.minStock ? 'text-muted' : 'text-danger-700';
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={picked}
+      aria-label={`${title}, ${name}, ${formatRate(size.price)}${product.newItem ? '' : left > 0 ? `, ${formatQty(left, product.unit)} left` : ', none left'}${qty ? `, ${formatQty(qty)} on the bill` : ''}`}
+      className={chosen ? sizeButtonClasses.replace('border-border bg-sunken hover:bg-hover', 'border-primary bg-primary-soft ring-1 ring-primary') : sizeButtonClasses}
+      style={shade}
+    >
+      {/* How many are on the bill, on the corner so it never pushes the name. */}
+      {qty > 0 && <span className="absolute -top-2 -inset-e-2 min-w-6 rounded-pill bg-primary px-1.5 text-center text-xs leading-6 font-semibold tabular-nums text-on-primary">{formatQty(qty)}</span>}
+      <span className={`w-full text-xs font-medium wrap-break-word ${shade ? '' : 'text-body'}`}><bdi>{label.name}</bdi></span>
+      {label.measure && <span className={`text-xs ${shade ? '' : 'text-muted'}`}><bdi>{label.measure}</bdi></span>}
+      <span className={`text-sm font-semibold whitespace-nowrap tabular-nums ${shade ? '' : 'text-ink'}`}>{formatRate(size.price)}</span>
+      {!product.newItem && <span className={`text-xs tabular-nums ${leftColor}`}>{left > 0 ? `${formatQty(left)} left` : 'None left'}</span>}
+    </button>
+  );
+}

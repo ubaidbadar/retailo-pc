@@ -53,7 +53,7 @@ export default function DashboardNumbers({ from, to }: DashboardNumbersProps) {
           <StatCard label="Low or out of stock" value={stats.lowStock} hint={stats.lowStock === 1 ? 'product' : 'products'} />
         </Link>
         {stats.stockValue !== undefined && (
-          <Link to={stats.uncosted ? '/products?show=finish' : '/products'} className={linkedStat}>
+          <Link to="/products" className={linkedStat}>
             <StatCard label="Stock is worth" value={formatRs(stats.stockValue)} hint={stats.uncosted ? `${stats.uncosted} without a cost` : 'At what it cost'} />
           </Link>
         )}
@@ -65,12 +65,16 @@ export default function DashboardNumbers({ from, to }: DashboardNumbersProps) {
         <StatCard label="New customers" value={stats.newCustomers} />
         <StatCard label="Cancelled bills" value={stats.cancelledCount} />
       </section>
-      <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
-        <MoneyIn stats={stats} />
-        {stats.profit && <ProfitCard sales={stats.sales} profit={stats.profit} />}
-        <TopProducts top={data.top} />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 lg:gap-5">
+        <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
+          <MoneyIn stats={stats} />
+          <TopProducts top={data.top} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
+          {stats.profit && <ProfitCard sales={stats.sales} profit={stats.profit} />}
+          <SlippingList customers={data.slipping} total={data.slippingTotal} />
+        </div>
       </div>
-      <SlippingList customers={data.slipping} total={data.slippingTotal} />
     </div>
   );
 }

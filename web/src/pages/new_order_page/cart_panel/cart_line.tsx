@@ -1,4 +1,3 @@
-import { Pencil } from 'lucide-react';
 import lineTotal from '@shared/quantity';
 import QtyStepper from '../../../components/qty_stepper';
 import type CartItem from '../../../types/cart_item';
@@ -35,11 +34,10 @@ export default function CartLine({ line, onQty, onPrice, canChangePrice }: CartL
           // Keyed by its price, so a price set elsewhere shows; while typing it keeps what is typed ("35.").
           <Input
             key={`${line.key}-${line.menuPrice}`}
-            icon={Pencil}
             inputMode="decimal"
             defaultValue={line.price}
             aria-label={`Price of one ${line.name}`}
-            className="w-28! min-h-9! py-1! text-sm tabular-nums"
+            className="field-sizing-content w-18! min-w-18 max-w-36 supports-[field-sizing:content]:w-auto! min-h-9! px-2! py-1! text-sm tabular-nums pointer-fine:min-h-8!"
             onFocus={(event) => event.target.select()}
             onChange={(event) => onPrice(line.key, parseRate(event.currentTarget.value))}
           />
@@ -54,7 +52,7 @@ export default function CartLine({ line, onQty, onPrice, canChangePrice }: CartL
           {line.priceOverridden && <span>Usual price {formatRate(line.menuPrice)}</span>}
           {noPrice && <span className="font-medium text-danger-700">Enter the price</span>}
           {belowCost && <span className="font-medium text-danger-700">Below its cost of {formatRate(line.cost!)}</span>}
-          {short && <span className="font-medium text-warning-800">Only {formatQty(Math.max(line.stock!, 0), line.unit)} in stock</span>}
+          {short && <span className="font-medium text-warning-800">{line.stock! > 0 ? `Only ${formatQty(line.stock!, line.unit)} in stock` : 'None in stock'}</span>}
         </p>
       )}
     </li>

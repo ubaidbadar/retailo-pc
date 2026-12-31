@@ -5,7 +5,7 @@ import type MenuItem from '../types/menu_item';
 import type MenuSize from '../types/menu_size';
 import SearchMenu from '../ui/search_menu';
 import ALL_CATEGORIES from '../constants/all_categories';
-import findProducts, { findBarcode, sizesByFit } from '../utils/find_products';
+import findProducts, { findBarcode, findColours, inOrder, sizesByFit } from '../utils/find_products';
 import formatQty from '../utils/format_qty';
 
 interface Match {
@@ -27,14 +27,13 @@ export default function ProductSearch({ menu, onPick, onAddNew }: ProductSearchP
   const [search, setSearch] = useState('');
   const items = menu.items.filter((item) => !item.newItem);
   const scanned = findBarcode(items, search);
+  const colours = findColours({ ...menu, items }, search, ALL_CATEGORIES);
+  const { others } = inOrder(colours, search.trim() ? findProducts({ ...menu, items }, search, ALL_CATEGORIES) : []);
+  const inColour = (inside: boolean) => colours.filter((entry) => Boolean(entry.inside) === inside).map(({ product, colour }) => ({ ...product, sizes: colour.sizes }));
   // Sizes that have more of the typed words come first within their product.
   const matches: Match[] = scanned
     ? [scanned]
-    : search.trim()
-      ? findProducts({ ...menu, items }, search, ALL_CATEGORIES)
-          .flatMap((product) => sizesByFit(product, search).map((size) => ({ product, size })))
-          .slice(0, MOST)
-      : [];
+    : [...inColour(false), ...others, ...inColour(true)].flatMap((product) => sizesByFit(product, search).map((size) => ({ product, size }))).slice(0, MOST);
 
   return (
     <SearchMenu

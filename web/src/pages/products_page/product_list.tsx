@@ -1,104 +1,131 @@
-import { Package, Plus } from 'lucide-react';
+import { Package } from 'lucide-react';
 import { useSearchParams } from 'react-router';
-import Can from '../../components/can';
-import CategoryChips from '../../components/category_chips';
 import EmptyState from '../../components/empty_state';
-import FormDrawer from '../../components/form_drawer';
+import ProductBrowser from '../../components/product_browser';
 import SearchInput from '../../components/search_input';
 import VirtualList from '../../components/virtual_list';
-import api from '../../config/api';
 import ALL_CATEGORIES from '../../constants/all_categories';
 import useCan from '../../hooks/useCan';
 import type Menu from '../../types/menu';
-import type MenuItem from '../../types/menu_item';
-import Button from '../../ui/button';
-import Chips from '../../ui/chips';
-import findProducts from '../../utils/find_products';
-import needsCost from '../../utils/needs_cost';
+import { activeFilters } from '../../utils/category_filters';
+import findProducts, { findColours, inOrder } from '../../utils/find_products';
+import formatQty from '../../utils/format_qty';
+import { stockLines, wholeProducts, type ProductFilters, type StockLine } from '../../utils/stock_lines';
+import startCategory from '../../utils/start_category';
 import stockState from '../../utils/stock_state';
 import upsertById from '../../utils/upsert_by_id';
 import withParam from '../../utils/with_param';
-import ProductFields from './product_fields';
-import ProductRow from './product_row';
-import productSchema from './product_schema';
+import EditCategories from './edit_categories';
+import ProductRow, { ROW_HEIGHT } from './product_row';
 
 interface ProductListProps {
   menu: Menu;
   onUpdate: (changes: Partial<Menu>) => void;
 }
 
-/** Every product, narrowed by the search, the tab and the category, all kept in the address. */
+/** Ticked values share one entry of the address; no company or size is written with this. */
+const BETWEEN = '|';
+
+/**
+ * Every product, narrowed by the search, the category, that category's own filters and what ran out, all kept in the
+ * address. Asked for a colour or a size, it lists colours instead of products, each with what is left of it.
+ */
 export default function ProductList({ menu, onUpdate }: ProductListProps) {
   const [params, setParams] = useSearchParams();
-  const seesCost = useCan('menu:cost');
+  const canEdit = useCan('menu:update');
   const search = params.get('q') ?? '';
-  const category = params.get('cat') ?? ALL_CATEGORIES;
+  const category = params.get('cat') ?? startCategory(menu);
   const show = params.get('show') ?? 'sold';
   const setParam = (key: string, fallback = '') => (value: string) => setParams((prev) => withParam(prev, key, value, fallback), { replace: true });
 
-  const sold = menu.items.filter((item) => !item.hidden && !item.newItem);
-  const lists: Record<string, MenuItem[]> = {
-    sold,
-    low: sold.filter((item) => stockState(item) !== 'ok'),
-    finish: sold.filter(needsCost),
-    hidden: menu.items.filter((item) => item.hidden),
-  };
-  const tabs = [
-    { value: 'sold', label: 'All', count: lists.sold!.length },
-    { value: 'low', label: 'Low or out', count: lists.low!.length },
-    ...(seesCost && lists.finish!.length ? [{ value: 'finish', label: 'To finish', count: lists.finish!.length }] : []),
-    ...(lists.hidden!.length ? [{ value: 'hidden', label: 'Not sold', count: lists.hidden!.length }] : []),
-  ];
-  const shown = findProducts({ ...menu, items: lists[show] ?? sold }, search, category);
+  const chosen = menu.categories.find((entry) => entry._id === category);
+  const filters: ProductFilters = Object.fromEntries(
+    activeFilters(chosen).flatMap(({ key }) => {
+      const values = params.get(key)?.split(BETWEEN);
+      return values ? [[key, values]] : [];
+    }),
+  );
+
+  const items = menu.items.filter((item) => !item.newItem && item.hidden === (show === 'hidden'));
+  const found = findProducts({ ...menu, items }, search, category);
+  const searched = findColours({ ...menu, items }, search, category);
+  const inLines = searched.length > 0 || Boolean(filters.colour || filters.size);
+  // Only a typed colour is listed on its own: the products beside it stay whole.
+  const { first, others, last } = inOrder(searched, found);
+  const all: StockLine[] =
+    filters.colour || filters.size
+      ? stockLines([...first, ...others, ...last], filters, searched)
+      : [...stockLines(first, filters, searched), ...wholeProducts(others, filters), ...stockLines(last, filters, searched)];
+  const short = show === 'hidden' ? [] : all.filter((line) => stockState(line) !== 'ok');
+  const shown = show === 'low' ? short : all;
+  const notSold = menu.items.filter((item) => item.hidden && (category === ALL_CATEGORIES || item.categoryId === category)).length;
+  const count = `${shown.length} ${inLines ? 'item' : 'product'}${shown.length === 1 ? '' : 's'}`;
+  const inStock = shown.reduce((sum, line) => sum + line.sizes.reduce((total, size) => total + Math.max(size.stock, 0), 0), 0);
+
+  /** Another category, or everything: the filters of the last one mean nothing there. */
+  const start = (cat: string, showing: string) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(showing === 'sold' ? {} : { show: showing });
+      if (prev.get('q')) next.set('q', prev.get('q')!);
+      if (cat !== ALL_CATEGORIES) next.set('cat', cat);
+      return next;
+    }, { replace: true });
+  const editCategories = canEdit ? (inList: boolean) => <EditCategories menu={menu} onUpdate={onUpdate} iconOnly={inList} /> : undefined;
 
   if (!menu.categories.length) {
     return (
       <EmptyState icon={Package} title="Start with a category" text="Products sit in categories, like Pipes, Taps, Paint or Electrical.">
-        <Can permission="menu:update">
-          <Button onClick={() => setParam('tab', 'products')('categories')}>Add a category</Button>
-        </Can>
+        {editCategories?.(false)}
       </EmptyState>
     );
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1 basis-60">
-          <SearchInput label="Search products" placeholder="Name, size, brand or barcode" initialValue={search} onSearch={setParam('q')} />
-        </div>
-        <Can permission="menu:update">
-          <FormDrawer
-            title="Add product"
-            schema={productSchema}
-            defaultValues={{ name: '', brand: '', unit: 'pc', description: '', hidden: false, categoryId: category === ALL_CATEGORIES ? '' : category, sizes: [{ name: '', price: '', stock: '', minStock: '', barcode: '', ...(seesCost && { cost: '' }) }] }}
-            onSave={(values) => api.post<MenuItem>('/menu/items', values).then((res) => onUpdate({ items: upsertById(menu.items, res.data) }))}
-            fields={(form) => <ProductFields isNew categories={menu.categories} {...form} />}
-            component={({ open }) => (
-              <Button icon={Plus} onClick={open}>
-                Add product
-              </Button>
+    <ProductBrowser
+      search={<SearchInput label="Search products" placeholder="Name or code" initialValue={search} onSearch={setParam('q')} />}
+      categories={menu.categories}
+      items={items}
+      category={category}
+      onCategory={(value) => start(value, show)}
+      editCategories={editCategories}
+      products={found}
+      searched={searched}
+      filters={filters}
+      whole={!inLines}
+      onChange={(key, values) => setParam(key)(values.join(BETWEEN))}
+      show={{
+        label: 'Stock',
+        value: show,
+        onChange: setParam('show', 'sold'),
+        options: [
+          { value: 'sold', label: 'All' },
+          ...(short.length || show === 'low' ? [{ value: 'low', label: 'Low or out', count: show === 'hidden' ? undefined : short.length }] : []),
+          ...(notSold || show === 'hidden' ? [{ value: 'hidden', label: 'Not sold any more', count: notSold }] : []),
+        ],
+      }}
+      onClear={() => start(category, 'sold')}
+      count={count}
+      detail={inLines ? `${formatQty(inStock)} in stock` : undefined}
+    >
+      {shown.length === 0 ? (
+        <EmptyState icon={Package} title="No products here" text={menu.items.length ? 'Try another search or category.' : 'Add your first product to start selling.'} />
+      ) : (
+        <div className="overflow-hidden rounded-card bg-surface shadow-card">
+          <VirtualList
+            label="Products"
+            items={shown}
+            rowHeight={ROW_HEIGHT}
+            renderRow={(line) => (
+              <ProductRow
+                line={line}
+                categories={menu.categories}
+                onSaved={(saved) => onUpdate({ items: upsertById(menu.items, saved) })}
+                onDeleted={(id) => onUpdate({ items: menu.items.filter((item) => item._id !== id) })}
+              />
             )}
           />
-        </Can>
-      </div>
-      <Chips name="show" label="Show" options={tabs} value={show} onChange={setParam('show', 'sold')} />
-      <CategoryChips categories={menu.categories} value={category} onChange={setParam('cat', ALL_CATEGORIES)} />
-      {show === 'finish' && <p className="text-sm text-muted">These have no cost yet, so their profit is not known. Open one and enter what it cost.</p>}
-      {shown.length === 0 && <EmptyState icon={Package} title="No products here" text={menu.items.length ? 'Try another search, tab or category.' : 'Add your first product to start selling.'} />}
-      <VirtualList
-        label="Products"
-        items={shown}
-        rowHeight={80}
-        renderRow={(product) => (
-          <ProductRow
-            product={product}
-            categories={menu.categories}
-            onSaved={(saved) => onUpdate({ items: upsertById(menu.items, saved) })}
-            onDeleted={(id) => onUpdate({ items: menu.items.filter((item) => item._id !== id) })}
-          />
-        )}
-      />
-    </div>
+        </div>
+      )}
+    </ProductBrowser>
   );
 }
