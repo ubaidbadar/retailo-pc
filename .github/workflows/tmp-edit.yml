@@ -1,0 +1,52 @@
+name: tmp-edit
+on:
+  push:
+    branches: [msix-store]
+permissions:
+  contents: write
+jobs:
+  edit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: msix-store
+      - name: Edit identity
+        run: |
+          sed -i 's/BadarDigital.RetailoPOS/BadarDigital.Retailo/g; s/Retailo POS/Retailo/g' packaging/AppxManifest.xml
+          sed -i 's/RetailoPOS/Retailo/g; s/Retailo POS/Retailo/g' .github/workflows/msix.yml
+          sed -i 's/Store Manager/Retailo/g; s/app.store.manager/pk.retailo.pos/g; s/"version": "1.0.0"/"version": "0.1.0"/' src-tauri/tauri.conf.json
+          cat > /tmp/step.txt <<'STEP'
+                - name: Generate MSIX assets
+                  shell: pwsh
+                  run: |
+                    Add-Type -AssemblyName System.Drawing
+                    New-Item -ItemType Directory -Path packaging/Assets -Force | Out-Null
+                    $src = [System.Drawing.Image]::FromFile((Resolve-Path 'src-tauri/icons/icon.png'))
+                    foreach ($s in @(@('StoreLogo.png',50,50),@('Square44x44Logo.png',44,44),@('Square150x150Logo.png',150,150),@('Square310x310Logo.png',310,310),@('Wide310x150Logo.png',310,150),@('SplashScreen.png',620,300))) {
+                      $bmp = New-Object System.Drawing.Bitmap($s[1], $s[2])
+                      $g = [System.Drawing.Graphics]::FromImage($bmp)
+                      $g.DrawImage($src, 0, 0, $s[1], $s[2])
+                      $g.Dispose()
+                      $bmp.Save((Join-Path 'packaging/Assets' $s[0]), [System.Drawing.Imaging.ImageFormat]::Png)
+                      $bmp.Dispose()
+                    }
+                    $src.Dispose()
+          STEP
+          python3 - <<'PY'
+          import pathlib
+          p=pathlib.Path('.github/workflows/msix.yml')
+          t=p.read_text()
+          s=pathlib.Path('/tmp/step.txt').read_text()
+          s='\n'.join(line[10:] if line.startswith('          ') else line for line in s.splitlines())+'\n'
+          if 'Generate MSIX assets' not in t:
+              t=t.replace('      - name: Verify identity', s+'      - name: Verify identity')
+          p.write_text(t)
+          PY
+          grep -R "Retailo" packaging/AppxManifest.xml .github/workflows/msix.yml src-tauri/tauri.conf.json
+          rm .github/workflows/tmp-edit.yml
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add -A
+          git commit -m "Configure Retailo MSIX identity"
+          git push origin HEAD:msix-store
