@@ -1,0 +1,52 @@
+name: MSIX
+# Builds unsigned Retailo POS MSIX artifact; Microsoft signs after Store certification.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: ['packaging/**', '.github/workflows/msix.yml', 'src-tauri/**', 'scripts/**', 'web/**', 'store.config.json']
+permissions:
+  contents: read
+env:
+  MSIX_VERSION: 0.1.0.0
+  PACKAGE_NAME: RetailoPOS-0.1.0.0.msix
+jobs:
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
+        with: { node-version: '24', cache: yarn, cache-dependency-path: web/yarn.lock }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-msvc }
+      - name: Install web dependencies
+        working-directory: web
+        run: yarn install --frozen-lockfile --non-interactive
+      - name: Verify identity and assets
+        shell: pwsh
+        run: |
+          [xml]$m = Get-Content packaging/AppxManifest.xml -Raw
+          if ($m.Package.Identity.Name -ne 'BadarDigital.RetailoPOS') { throw "Identity Name $($m.Package.Identity.Name)" }
+          if ($m.Package.Identity.Publisher -ne 'CN=72D821D7-890E-4CCA-94D2-675D84F355AA') { throw 'Publisher mismatch' }
+          if ($m.Package.Identity.Version -ne $env:MSIX_VERSION) { throw 'Version mismatch' }
+          foreach ($a in 'StoreLogo.png','Square44x44Logo.png','Square150x150Logo.png','Wide310x150Logo.png','SplashScreen.png') {
+            if (-not (Test-Path "packaging/Assets/$a")) { throw "Missing $a" } }
+      - name: Build Tauri app
+        run: node scripts/build-ui.mjs && npx --yes @tauri-apps/cli@2.12.0 build --no-bundle
+      - name: Stage and pack MSIX
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'msix-stage'
+          New-Item -ItemType Directory -Path (Join-Path $stage 'Assets') -Force | Out-Null
+          $exe = Get-ChildItem 'src-tauri\target\release\*.exe' | Where-Object Name -notmatch 'build|deps' | Select-Object -First 1
+          if (-not $exe) { throw 'Missing Tauri exe' }
+          Copy-Item $exe.FullName (Join-Path $stage 'store-pc.exe')
+          if (Test-Path 'src-tauri\target\release\web') { Copy-Item 'src-tauri\target\release\web' (Join-Path $stage 'web') -Recurse }
+          Copy-Item 'packaging\AppxManifest.xml' $stage
+          Copy-Item 'packaging\Assets\*.png' (Join-Path $stage 'Assets')
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" | Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          & $makeappx.FullName pack /o /h SHA256 /d $stage /p "$env:GITHUB_WORKSPACE\$env:PACKAGE_NAME"
+          if ($LASTEXITCODE -ne 0) { throw 'MakeAppx failed' }
+          Get-FileHash -Algorithm SHA256 "$env:GITHUB_WORKSPACE\$env:PACKAGE_NAME"
+      - uses: actions/upload-artifact@v4
+        with: { name: RetailoPOS-0.1.0.0-msix, path: RetailoPOS-0.1.0.0.msix, if-no-files-found: error }
