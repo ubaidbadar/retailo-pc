@@ -7,8 +7,8 @@ mod slips;
 
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse};
 
-/// The page's address. No such site exists: WebView2 serves the installed files under it. It is a name under the server's
-/// own, so the sign-in cookie counts as same-site, and not the server's own name, whose API must stay reachable.
+/// The page's address. No such site exists: WebView2 serves the installed files under it. It is "desktop."
+/// before the website's name: the server accepts that origin, and the sign-in cookie counts as same-site.
 const APP_URL: &str = concat!("https://", env!("STORE_PAGE"), "/index.html");
 const APP_NAME: &str = env!("STORE_NAME");
 

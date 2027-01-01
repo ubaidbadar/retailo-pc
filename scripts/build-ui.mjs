@@ -7,12 +7,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import readConfig, { root } from './config.mjs';
 
-const { server, name } = readConfig();
+const { server, website, name } = readConfig();
 const web = join(root, 'web');
 execFileSync(process.execPath, [join(web, 'node_modules/vite/bin/vite.js'), 'build'], {
   cwd: web,
   stdio: 'inherit',
-  env: { ...process.env, STORE_DESKTOP_BUNDLE: '1', VITE_API_URL: server, VITE_APP_URL: server, VITE_APP_NAME: name },
+  env: { ...process.env, STORE_DESKTOP_BUNDLE: '1', VITE_API_URL: server, VITE_APP_URL: website, VITE_APP_NAME: name },
 });
 
 const page = join(root, 'dist/index.html');

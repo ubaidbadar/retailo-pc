@@ -8,7 +8,7 @@ Like Restora's desktop app, this repository carries its own copy of the web UI i
 
 ## Make the installer
 
-1. Put the store's address and name in `store.config.json`.
+1. In `store.config.json`, set `server` (the API's address), `website` (the web app's address) and `name`.
 2. On GitHub: Actions › **Windows app** › Run workflow. Download the installer from the finished run.
 
 On a Windows computer with Node 24 and Rust: `yarn install` in `web`, then `npm run build` here.

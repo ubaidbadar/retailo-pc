@@ -1,15 +1,20 @@
 use std::{env, fs, path::Path};
 
-/// Reads which server the app is for, makes it known to the code, and lets only that app's own page use the printers.
+/// Reads which server and website the app is for, makes it known to the code, and lets only that app's own page use the printers.
 fn main() {
     println!("cargo:rerun-if-changed=../store.config.json");
     let text = fs::read_to_string("../store.config.json").expect("pc/store.config.json is missing");
     let config: serde_json::Value = serde_json::from_str(&text).expect("pc/store.config.json is not valid JSON");
     let field = |name: &str| config[name].as_str().unwrap_or_default().trim().to_string();
-    let host = field("server").trim_start_matches("https://").trim_end_matches('/').to_string();
-    let valid = !host.is_empty() && host.contains('.') && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-    assert!(valid && field("server").starts_with("https://"), "store.config.json: \"server\" must be a plain https address");
-    let page = format!("desktop.{host}");
+    let host_of = |name: &str| {
+        let value = field(name);
+        let host = value.trim_start_matches("https://").trim_end_matches('/').to_string();
+        let valid = !host.is_empty() && host.contains('.') && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+        assert!(valid && value.starts_with("https://"), "store.config.json: \"{name}\" must be a plain https address");
+        host
+    };
+    let host = host_of("server");
+    let page = format!("desktop.{}", host_of("website"));
     println!("cargo:rustc-env=STORE_SERVER={host}");
     println!("cargo:rustc-env=STORE_PAGE={page}");
     println!("cargo:rustc-env=STORE_NAME={}", field("name"));
